@@ -1,0 +1,53 @@
+name: Compilation SYBIL Fortran ASM
+
+on:
+  push:
+    branches: [ main ]
+    tags: [ 'v*' ]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Récupération du code
+        uses: actions/checkout@v4
+
+      - name: Installation de gfortran, NASM et MinGW-w64
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q gfortran nasm gfortran-mingw-w64-x86-64
+
+      - name: Compilation (Linux + Windows + banc perft)
+        run: sh build_asm.sh
+
+      - name: Test UCI rapide (Linux)
+        run: |
+          if grep -q bmi2 /proc/cpuinfo && grep -q avx2 /proc/cpuinfo; then
+            printf 'uci\nisready\nposition startpos\ngo depth 8\n' | timeout 60 ./bin/sybil-asm | tee uci.log
+            grep -q '^bestmove' uci.log
+          else
+            echo "Processeur du runner sans BMI2/AVX2 : test ignoré."
+          fi
+
+      - name: Publication des binaires (artefact)
+        uses: actions/upload-artifact@v4
+        with:
+          name: SYBIL-Fortran-asm
+          path: |
+            bin/sybil-asm
+            bin/sybil-asm.exe
+            bin/perft_compare
+            RAPPORT_ASM.md
+
+      - name: Release GitHub (sur tag v*)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            bin/sybil-asm
+            bin/sybil-asm.exe
